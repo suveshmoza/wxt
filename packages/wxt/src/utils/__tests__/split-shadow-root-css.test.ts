@@ -70,5 +70,206 @@ describe('Shadow Root Utils', () => {
         documentCss: expectedDocumentCss,
       });
     });
+
+    it('should ignore @font-face and @property mentioned inside CSS comments', () => {
+      const css =
+        '/* @font-face is defined by the page */\n.btn{color:red}\n/* @property --foo { syntax: "*"; } */\n.card{color:blue}';
+
+      expect(splitShadowRootCss(css)).toEqual({
+        documentCss: '',
+        shadowCss: css,
+      });
+    });
+
+    it('should extract real @font-face/@property rules following comments mentioning them', () => {
+      const css = `
+/* @font-face note */
+@font-face {
+  font-family: "Test";
+  /* } inside comment */
+  src: url("a}.woff2");
+}
+
+.btn {
+  color: red;
+  content: "@property --fake { initial-value: 0; }";
+}
+      `.trim();
+
+      expect(splitShadowRootCss(css)).toEqual({
+        documentCss: `@font-face {
+  font-family: "Test";
+  /* } inside comment */
+  src: url("a}.woff2");
+}`,
+        shadowCss: `/* @font-face note */
+
+.btn {
+  color: red;
+  content: "@property --fake { initial-value: 0; }";
+}`,
+      });
+    });
+
+    it('should not extract rules from an unterminated comment', () => {
+      const css = '/* @font-face { font-family: "Test"; }';
+
+      expect(splitShadowRootCss(css)).toEqual({
+        documentCss: '',
+        shadowCss: css,
+      });
+    });
+
+    it('should recover from an unterminated string at an unescaped newline', () => {
+      const css =
+        '.x{content:"oops\n}@font-face{font-family:Test;src:url(test.woff2)}';
+
+      expect(splitShadowRootCss(css)).toEqual({
+        documentCss: '@font-face{font-family:Test;src:url(test.woff2)}',
+        shadowCss: '.x{content:"oops\n}',
+      });
+    });
+
+    it('should ignore /* inside unquoted url() tokens', () => {
+      const css =
+        '.x{background:url(/icons/*/logo.svg)}@font-face{font-family:Test;src:url(/fonts/*/test.woff2)}';
+
+      expect(splitShadowRootCss(css)).toEqual({
+        documentCss:
+          '@font-face{font-family:Test;src:url(/fonts/*/test.woff2)}',
+        shadowCss: '.x{background:url(/icons/*/logo.svg)}',
+      });
+    });
+
+    it('should ignore escaped quotes outside strings', () => {
+      const css =
+        ".icon\\'{color:red}@font-face{font-family:Test;src:url(test.woff2)}";
+
+      expect(splitShadowRootCss(css)).toEqual({
+        documentCss: '@font-face{font-family:Test;src:url(test.woff2)}',
+        shadowCss: ".icon\\'{color:red}",
+      });
+    });
+
+    it.each([
+      String.raw`u\72l`,
+      String.raw`\000075 rl`,
+      String.raw`U\R\4c`,
+      String.raw`ur\6c`,
+    ])('recognizes %s as an escaped url() name', (url) => {
+      const shadowCss = `.icon{background:${url}(/icons/*/logo.svg)}`;
+      const documentCss = `@font-face{font-family:Test;src:${url}(/fonts/*/a.woff2)}`;
+
+      expect(splitShadowRootCss(shadowCss + documentCss)).toEqual({
+        shadowCss,
+        documentCss,
+      });
+    });
+
+    it.each(['#url', '@url', 'myurl'])(
+      'does not treat %s as a url() token',
+      (name) => {
+        const shadowCss = `:root{--value:${name}(/* ) " */)}`;
+        const documentCss = '@font-face{font-family:Test;src:url(a.woff2)}';
+
+        expect(splitShadowRootCss(shadowCss + documentCss)).toEqual({
+          shadowCss,
+          documentCss,
+        });
+      },
+    );
+
+    it('keeps nested rules inside their enclosing conditions', () => {
+      const shadowCss =
+        '@media print{@font-face{font-family:Print;src:url(print.woff2)}}' +
+        '@supports (display:grid){@property --gap{syntax:"*";inherits:false}}';
+      const documentCss = '@property --size{syntax:"*";inherits:false}';
+
+      expect(splitShadowRootCss(shadowCss + documentCss)).toEqual({
+        shadowCss,
+        documentCss,
+      });
+    });
+
+    it('matches whole at-keywords and preserves their original spelling', () => {
+      const shadowCss = '@property-set{color:red}@font-face-extra{color:blue}';
+      const documentCss =
+        String.raw`@fo\6et-face/**/{font-family:Test;src:url(a\)b.woff2)}` +
+        '@PROPERTY --size{syntax:"*";inherits:false}';
+
+      expect(splitShadowRootCss(shadowCss + documentCss)).toEqual({
+        shadowCss,
+        documentCss,
+      });
+    });
+
+    it('finds escaped at-keywords after unrelated rules and comments', () => {
+      const before = '@media print{.a{color:red}}/* @font-face */.b{}';
+      const documentCss = String.raw`@\70 roperty --x{syntax:"*";inherits:false}`;
+      const after = '@keyframes fade{to{opacity:0}}';
+
+      expect(splitShadowRootCss(before + documentCss + after)).toEqual({
+        shadowCss: before + after,
+        documentCss,
+      });
+    });
+
+    it('leaves an incomplete block intact even if it contains a complete rule', () => {
+      const shadowCss = '@font-face{'.repeat(8000) + '}';
+      const documentCss = '@property --size{syntax:"*";inherits:false}';
+
+      expect(splitShadowRootCss(documentCss + shadowCss)).toEqual({
+        shadowCss,
+        documentCss,
+      });
+    });
+
+    it('resumes after a blockless rule without consuming the next selector', () => {
+      const shadowCss = '@property --bad;.btn{color:red}';
+      const documentCss = '@font-face{font-family:Test;src:url(a.woff2)}';
+
+      expect(splitShadowRootCss(shadowCss + documentCss)).toEqual({
+        shadowCss,
+        documentCss,
+      });
+    });
+
+    it('resumes looking for top-level semicolons after nested values', () => {
+      const shadowCss = '@custom fn(a;@property --inside{}) [b;@font-face{}];';
+      const documentCss = '@property --outside{syntax:"*";inherits:false}';
+
+      expect(splitShadowRootCss(shadowCss + documentCss)).toEqual({
+        shadowCss,
+        documentCss,
+      });
+    });
+
+    it('returns independent results when a stylesheet is reused', () => {
+      const shadowCss = '.title{color:red}';
+      const documentCss = '@font-face{font-family:Title;src:url(title.woff2)}';
+      const css = shadowCss + documentCss;
+
+      splitShadowRootCss(css).shadowCss = '';
+      const second = splitShadowRootCss(css);
+      expect(second).toEqual({ shadowCss, documentCss });
+      second.documentCss = '';
+      expect(splitShadowRootCss(css)).toEqual({ shadowCss, documentCss });
+    });
+
+    it.each([
+      ['  .a{}', '  .b{}  ', '.a{}  .b{}'],
+      ['  ', '  .b{}  ', '.b{}'],
+      ['  .a{}', '  ', '.a{}'],
+      ['  ', '  ', ''],
+    ])(
+      'trims only the outer edges of %j and %j',
+      (before, after, shadowCss) => {
+        const documentCss = '@property --x{syntax:"*";inherits:false}';
+        expect(splitShadowRootCss(before + documentCss + after)).toEqual({
+          shadowCss,
+          documentCss,
+        });
+      },
+    );
   });
 });
