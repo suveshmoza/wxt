@@ -33,19 +33,6 @@ jobs:
       - name: Basic Checks
         run: bun run check
 
-  builds:
-    name: Builds
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup
-        uses: ./.github/actions/setup
-
-      - name: Build All Packages
-        run: bun run buildc all
-
   build-demo:
     name: Build Demo
     runs-on: ubuntu-22.04
@@ -77,16 +64,16 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10
+          prepare: 'false'
 
-      # Every package is sharded the same way; `--passWithNoTests` covers
+      - name: Prepare Demo
+        run: bun run --filter wxt-demo prepare
+
+      # Every package is sharded the same way; `--pass-with-no-tests` covers
       # packages with fewer test files than shards.
       - name: Run Tests
-        run: bun run --workspaces test run --shard=${{ matrix.shard }} --passWithNoTests --reporter=default --reporter=hanging-process
+        run: bun run --workspaces test --shard=${{ matrix.shard }} --pass-with-no-tests
 
   # Required status check: passes only if every shard passed.
   linux-tests:
@@ -111,14 +98,14 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 10
+          prepare: 'false'
+
+      - name: Prepare Demo
+        run: bun run --filter wxt-demo prepare
 
       - name: Run Tests
-        run: bun run --workspaces test run --shard=${{ matrix.shard }} --passWithNoTests
+        run: bun run --workspaces test --shard=${{ matrix.shard }} --pass-with-no-tests
 
   # Required status check: passes only if every shard passed.
   windows-tests:

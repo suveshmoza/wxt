@@ -1,7 +1,8 @@
 /** @vitest-environment happy-dom */
 
+import { describe, it, expect, vi, beforeEach } from 'bun:test';
+
 import { fakeBrowser } from '@webext-core/fake-browser';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { ContentScriptContext } from '../content-script-context';
 

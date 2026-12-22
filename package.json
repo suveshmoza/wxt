@@ -8,7 +8,7 @@
     "check": "bun run cspell-order:check && check && bun run --sequential --workspaces check",
     "cspell-order:check": "bun run scripts/check-cspell-order.ts",
     "cspell-order:format": "bun run scripts/format-cspell-order.ts",
-    "test": "bun run --workspaces test run",
+    "test": "bun run --workspaces test",
     "prepare": "simple-git-hooks",
     "docs:gen": "typedoc --options docs/typedoc.json",
     "docs:dev": "bun run --silent docs:gen && bun run --bun vitepress dev docs",
@@ -56,12 +56,12 @@
     "cspell.yml": "bun run cspell-order:format"
   },
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "catalog": {
     "@aklinker1/buildc": "^1.1.7",
     "@aklinker1/check": "^3.0.2",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^22",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -73,8 +73,6 @@
     "unocss": "^66.6.8",
     "vite": "^8.2.0",
     "vitest": "^5.1.2",
-    "vitest-mock-extended": "^6.0.1",
-    "vitest-plugin-random-seed": "^2.0.2",
     "web-ext": "^10.5.0"
   },
   "patchedDependencies": {

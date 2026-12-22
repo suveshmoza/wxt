@@ -1,17 +1,19 @@
-import * as dns from 'node:dns';
+import { describe, expect, it, vi } from 'bun:test';
 
 import consola from 'consola';
-import { describe, expect, it, vi } from 'vitest';
 
 import type { ResolvedConfig } from '../../types';
 import { isOnline, fetchCached } from '../network-utils';
 
 type DnsCallback = (err: NodeJS.ErrnoException | null) => void;
 
-vi.mock('node:dns');
+const resolve = vi.hoisted(() =>
+  vi.fn<(host: string, callback: DnsCallback) => void>(),
+);
+vi.mock('node:dns', () => ({ default: { resolve } }));
 
 const fetchMock = vi.fn<typeof fetch>();
-global.fetch = fetchMock;
+vi.stubGlobal('fetch', fetchMock);
 
 vi.mock('consola', () => ({
   default: {
@@ -22,44 +24,44 @@ vi.mock('consola', () => ({
 describe('Network utils', () => {
   describe('isOnline', () => {
     it('should return true when online', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(((
-        _: string,
-        callback: DnsCallback,
-      ) => {
+      resolve.mockImplementationOnce((_, callback) => {
         callback(null);
-      }) as typeof dns.resolve);
+      });
 
       const result = await isOnline();
       expect(result).toBe(true);
     });
 
     it('should return false on DNS error', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(((
-        _: string,
-        callback: DnsCallback,
-      ) => {
+      resolve.mockImplementationOnce((_, callback) => {
         callback(new Error('ENOTFOUND'));
-      }) as typeof dns.resolve);
+      });
 
       const result = await isOnline();
       expect(result).toBe(false);
     });
 
     it('should return false on timeout', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(() => {
+      resolve.mockImplementationOnce(() => {
         // Simulate timeout by not calling callback
       });
 
-      const result = await isOnline();
-      expect(result).toBe(false);
-      expect(consola.error).toHaveBeenCalledWith(
-        'Error checking offline status:',
-        'Promise timed out after 1000ms',
-      );
+      vi.useFakeTimers();
+      try {
+        const result = isOnline();
+        vi.advanceTimersByTime(1000);
+        expect(await result).toBe(false);
+        expect(consola.error).toHaveBeenCalledWith(
+          'Error checking offline status:',
+          'Promise timed out after 1000ms',
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should handle dns.resolve errors gracefully', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(() => {
+      resolve.mockImplementationOnce(() => {
         throw new Error('DNS resolution failed');
       });
 
@@ -74,12 +76,9 @@ describe('Network utils', () => {
 
   describe('fetchCached', () => {
     it('should fetch from network when online', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(((
-        _: string,
-        callback: DnsCallback,
-      ) => {
+      resolve.mockImplementationOnce((_, callback) => {
         callback(null);
-      }) as typeof dns.resolve);
+      });
 
       const mockConfig = {
         fsCache: {
@@ -112,12 +111,9 @@ describe('Network utils', () => {
     });
 
     it('should fall back to cache when network fails', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(((
-        _: string,
-        callback: DnsCallback,
-      ) => {
+      resolve.mockImplementationOnce((_, callback) => {
         callback(null);
-      }) as typeof dns.resolve);
+      });
 
       const mockConfig = {
         fsCache: {
@@ -148,12 +144,9 @@ describe('Network utils', () => {
     });
 
     it('should use cache when offline', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(((
-        _: string,
-        callback: DnsCallback,
-      ) => {
+      resolve.mockImplementationOnce((_, callback) => {
         callback(new Error('ENOTFOUND'));
-      }) as typeof dns.resolve);
+      });
 
       const mockConfig = {
         fsCache: {
@@ -175,12 +168,9 @@ describe('Network utils', () => {
     });
 
     it('should throw error when offline and no cache available', async () => {
-      vi.mocked(dns.resolve).mockImplementationOnce(((
-        _: string,
-        callback: DnsCallback,
-      ) => {
+      resolve.mockImplementationOnce((_, callback) => {
         callback(new Error('ENOTFOUND'));
-      }) as typeof dns.resolve);
+      });
 
       const mockConfig = {
         fsCache: {
