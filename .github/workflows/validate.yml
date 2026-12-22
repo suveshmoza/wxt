@@ -77,6 +77,11 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          prepare: 'false'
+
+      - name: Prepare Demo
+        run: bun run --filter wxt-demo prepare
 
       # Every package is sharded the same way; `--pass-with-no-tests` covers
       # packages with fewer test files than shards.
@@ -106,6 +111,11 @@ jobs:
 
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          prepare: 'false'
+
+      - name: Prepare Demo
+        run: bun run --filter wxt-demo prepare
 
       - name: Run Tests
         run: bun run --workspaces test --shard=${{ matrix.shard }} --pass-with-no-tests
